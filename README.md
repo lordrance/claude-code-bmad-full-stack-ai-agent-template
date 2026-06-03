@@ -38,6 +38,36 @@ pnpm install && pnpm e2e:install
 
 Full walkthrough in [`docs/usage.md`](./docs/usage.md).
 
+## 🔗 Combine with a full-stack app generator (vstorm-co)
+
+This foundation is the **workflow layer** — *how* you work (the BMAD PRD→Dev→QA
+loop, the safety hook, Context7 MCP, `/loop`). It pairs with a **business-code
+layer** — *what* gets built. The natural partner is
+[`vstorm-co/full-stack-ai-agent-template`](https://github.com/vstorm-co/full-stack-ai-agent-template),
+a generator for FastAPI + Next.js + AI-agent + RAG projects. They are two layers,
+not competitors — you can **stack this foundation onto a freshly generated app**:
+
+```bash
+# one-time: install the business-code generator
+uv tool install fastapi-fullstack
+
+# every new project (pick any generator flags you like):
+python scripts/new_project.py myapp --preset ai-agent --llm-provider openai -o E:/projects
+```
+
+That single command generates the full-stack app **and** stacks this foundation's
+workflow layer on top (copies BMAD + MCP + the safety hook; merges the two files
+both templates own — `CLAUDE.md` and `.claude/settings.json`). To overlay onto a
+project you already generated:
+
+```bash
+python scripts/apply_overlay.py path/to/your-app
+```
+
+Both scripts are pure-stdlib, idempotent, and force Python UTF-8 mode so they don't
+choke on non-UTF-8 Windows locales. Full details — what's copied, what's merged,
+and how to point the LLM at DeepSeek — in [`docs/combine-with-fullstack.md`](./docs/combine-with-fullstack.md).
+
 ## 1. What this is
 
 - A Karpathy-style [`CLAUDE.md`](./CLAUDE.md) — the upstream behavioral baseline plus a short section telling Claude to use the template's installed tools (Context7, /loop, different-model code review) before training memory.
