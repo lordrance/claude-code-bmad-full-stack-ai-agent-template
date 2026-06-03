@@ -70,6 +70,39 @@ project root and run shell commands from there. The portable `$CLAUDE_PROJECT_DI
 form is **deliberately not used**: on Windows that variable is passed literally to
 `cmd.exe` (no `$VAR` expansion) and would break the hook outright.
 
+## Brownfield: attach to a project you don't own
+
+`new_project.py` is for **new** projects (it generates a fresh app). To add a feature
+to **someone else's existing repo**, don't generate — *attach* the workflow with
+`--brownfield`, which applies the overlay locally and then makes git ignore it so your
+feature commits never carry the framework:
+
+```bash
+python scripts/apply_overlay.py path/to/their-repo --brownfield
+```
+
+How the protection works:
+
+- **Added files** (`_bmad/`, `.claude/skills/`, `.claude/agents/`, the hook, `.mcp.json`,
+  `.claude/.overlay-version`, the `/loop` + `/docs` commands) are appended to
+  `.git/info/exclude` — a repo-private ignore file that is never committed and never
+  seen by collaborators.
+- **Merged-into files** that were already tracked (their `CLAUDE.md`, `AGENTS.md`,
+  `.claude/settings.json`) are flagged with `git update-index --skip-worktree`, so the
+  local edits are hidden from `git status` and can't be staged by accident.
+
+Net effect: `git status` shows nothing from the overlay; `git add .` is safe.
+`scripts/test_overlay.py` asserts exactly this (a real throwaway git repo ends up with
+a clean status after `--brownfield`).
+
+Recommended brownfield flow once attached: `@analyst investigate ...` (or
+`bmad-document-project`) to build a mental model first, then `bmad-quick-dev` / `@dev`
+to implement *following the project's existing conventions*, then the `code-reviewer`
+subagent before handing back. Commit only your feature code.
+
+To detach later: delete the added files and run
+`git update-index --no-skip-worktree CLAUDE.md AGENTS.md .claude/settings.json`.
+
 ## DeepSeek as the LLM
 
 The generator has no native `deepseek` option, but DeepSeek is OpenAI-compatible.
