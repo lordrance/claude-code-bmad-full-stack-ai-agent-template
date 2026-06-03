@@ -17,6 +17,7 @@ Requires `fastapi-fullstack` on PATH (uv tool install fastapi-fullstack).
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -37,6 +38,11 @@ def main() -> int:
     if not args:
         print("usage: python scripts/new_project.py <name> [create flags...]")
         return 2
+
+    if shutil.which("fastapi-fullstack") is None:
+        print("error: 'fastapi-fullstack' is not on PATH.")
+        print("install the generator first:  uv tool install fastapi-fullstack")
+        return 1
 
     name, create_flags = args[0], args[1:]
     outdir = _output_dir(create_flags)

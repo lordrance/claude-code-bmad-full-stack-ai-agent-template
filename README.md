@@ -68,6 +68,73 @@ Both scripts are pure-stdlib, idempotent, and force Python UTF-8 mode so they do
 choke on non-UTF-8 Windows locales. Full details — what's copied, what's merged,
 and how to point the LLM at DeepSeek — in [`docs/combine-with-fullstack.md`](./docs/combine-with-fullstack.md).
 
+## 🚀 How to build a project with this — step by step
+
+A concrete example: say you want an **AI customer-support bot** that reads your
+product docs and answers users in a chat UI.
+
+**0. One-time setup** — install the business-code generator:
+
+```bash
+uv tool install fastapi-fullstack
+```
+
+**1. Create the project — one command** (run from this repo):
+
+```bash
+python scripts/new_project.py support-bot --preset ai-agent --llm-provider openai -o E:/projects
+```
+
+This generates the FastAPI + Next.js + AI-agent + RAG app **and** stacks the
+workflow layer on top, producing `E:/projects/support-bot/`. Add `--dry-run` to
+preview without writing anything. (Using DeepSeek? Generate with
+`--llm-provider openai`, then point the project's `.env` at `https://api.deepseek.com`.)
+
+**2. Open the generated project in Claude Code** — open the new `support-bot/`
+folder in a fresh Claude Code window. The workflow layer is now live
+automatically: the safety hook (no `rm -rf` / `.env` reads / force-push),
+low-friction `acceptEdits` mode, Context7 for current library docs, the BMAD
+agents, and a `code-reviewer` subagent.
+
+**3. Let BMAD turn the idea into code — the core loop.** Talk to Claude like
+you're chatting, and go **one story at a time**:
+
+```text
+@pm            I want an AI support bot that reads my product docs and answers users in a chat UI
+@architect     read the PRD and propose an architecture
+@scrum-master  break the architecture into developer stories
+@dev           implement story 1.1
+@qa            verify story 1.1
+```
+
+Then commit that one story and move to the next:
+
+```bash
+git add . && git commit -m "feat: document upload (story 1.1)"
+```
+
+Repeat `@dev` / `@qa` for story 1.2, 1.3, … Each story is small and mergeable —
+don't ask it to "build everything at once."
+
+**4. Or autopilot a story** — instead of `@dev`→`@qa` by hand:
+
+```text
+/loop story-1.1
+```
+
+runs dev → review (on a cheaper Haiku model) → fix, up to 3 rounds, then hands you
+one summary at the end.
+
+**Cheat sheet**
+
+| You want to… | Do this |
+| --- | --- |
+| Start a new project | `python scripts/new_project.py <name> --preset ai-agent -o E:/projects` |
+| Look up a library's current API | `/docs react useEffect` (inside the project) |
+| Turn a requirement into code | `@pm` → `@architect` → `@scrum-master` → `@dev` → `@qa`, **one story at a time** |
+| Autopilot dev + review | `/loop story-x.x` |
+| Actually run the app | follow the generated project's own README (usually `make dev`, needs Docker) |
+
 ## 1. What this is
 
 - A Karpathy-style [`CLAUDE.md`](./CLAUDE.md) — the upstream behavioral baseline plus a short section telling Claude to use the template's installed tools (Context7, /loop, different-model code review) before training memory.
