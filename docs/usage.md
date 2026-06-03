@@ -4,18 +4,7 @@ This template is the **base layer** for new Claude Code projects. It is **not** 
 
 ## 1. What this template gives you
 
-| Layer | What it is |
-| --- | --- |
-| [`CLAUDE.md`](../CLAUDE.md) | Karpathy-style 60-line behavioral baseline + one beginner sentence. Loaded by Claude Code on every session. |
-| `.gitignore` / `.gitattributes` / `.editorconfig` / `LICENSE` | Basic hygiene. Cross-OS line endings, common ignore patterns, MIT license. |
-| `.claude/hooks/block_dangerous_commands.py` | Blocks Claude from running `rm -rf`, force-pushing, reading `.env` / private keys, printing secret env vars. |
-| `.claude/settings.json` | Registers the hook above and pre-approves ~80 read-mostly / build / test commands. |
-| `.mcp.json` | Pre-wires two MCP servers: **[Context7](https://github.com/upstash/context7)** (live, version-specific docs for hundreds of libraries — React, Next.js, FastAPI, Django, … — so Claude doesn't hallucinate old APIs) and **[Sequential Thinking](https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking)** (Anthropic-maintained MCP for structured multi-step reasoning, complements BMAD's planning chain). Both are free, need no API key, and start on first session. |
-| `.github/` | PR + Issue templates (`PULL_REQUEST_TEMPLATE.md`, `ISSUE_TEMPLATE/bug_report.md`, `ISSUE_TEMPLATE/feature_request.md`) so contributions follow a structure. Language-agnostic. |
-| [`scripts/health-check.py`](../scripts/health-check.py) | **Self-verification script.** Cross-platform Python (no deps). Run `python scripts/health-check.py` after deriving the template, or anytime later, to confirm core files exist, JSON parses, MCP entries are declared, Playwright is staged, BMad is installed, runtime tools (Node/pnpm/npx/git) are on PATH, and the safety hook compiles. Exit code 0 = green, 1 = at least one FAIL. |
-| `package.json` + `playwright.config.ts` + `e2e/` | **Playwright pre-staged** for frontend end-to-end tests. Run `pnpm install && pnpm e2e:install` to activate (one Chromium download). The placeholder spec is `test.skip`'d, so `pnpm e2e` passes on an empty template. If your project is backend-only / CLI-only, delete these three files. |
-| **BMAD-METHOD** (installed at template-init time) | Provides the PM / Architect / Developer / QA / UX agents and the SDLC workflow that takes a feature from idea → PRD → architecture → stories → code → QA. |
-| `docs/` (this folder) | The two documents you are reading right now. |
+For the full inventory of what ships in the box — `CLAUDE.md`, the safety hook + command allowlist, the two MCP servers (Context7 + Sequential Thinking), the Playwright pre-stage, `health-check.py`, the GitHub templates, and BMAD — see [README §1 "What this is"](../README.md#1-what-this-is). This doc doesn't repeat that list; it covers how to **use** each piece.
 
 That's it. No business code. No CI/CD pipelines. No security workflows. No Tier 1.5 policies. By design.
 
@@ -53,6 +42,16 @@ This single command verifies ~20 things at once: every core file exists, every J
 ### Step 3 — Update README and LICENSE for the new project
 
 The template ships with a README that describes the template itself. Replace it with one that describes your new project. Update the LICENSE copyright holder if needed.
+
+To automate the mechanical rename (package.json `name`, the README title, the Playwright `baseURL`), run:
+
+```bash
+python scripts/derive.py "My New Project"                 # rename to your project
+python scripts/derive.py "My New Project" --dry-run       # preview, write nothing
+python scripts/derive.py "My New Project" --no-playwright # backend/CLI: also drop Playwright
+```
+
+It only touches the identity bits — you still replace the README **body** and the LICENSE holder yourself.
 
 ### Step 4 — Configure GitHub settings for the new repo
 
@@ -177,19 +176,9 @@ Set in [`.claude/settings.json`](../.claude/settings.json). File edits (Edit / W
 
 ### 4.2 — Pre-approved command allowlist
 
-[`.claude/settings.json → permissions.allow`](../.claude/settings.json) pre-approves ~80 read-mostly and build/test/format/git-local commands. Categories:
+[`.claude/settings.json → permissions.allow`](../.claude/settings.json) pre-approves ~80 read-mostly and build/test/format/git-local commands across the Node / Python / Go / Rust / `gh` / PowerShell ecosystems, so you don't click "Approve" all day. The exact list is curated and grouped in that file — read it there, not here: the file is the source of truth and a copy in this doc would drift.
 
-- **Read-only filesystem**: `ls`, `cat`, `head`, `tail`, `find`, `grep`, `wc`, `tree`, …
-- **Git inspection + local-safe**: `git status / diff / log / show / branch / add / commit / fetch / checkout / restore / stash / tag`
-- **Node ecosystem**: `npm test / lint / typecheck / build / dev`, `pnpm` equivalents, `npx prettier / eslint / tsc / vitest / jest / playwright`
-- **Python ecosystem**: `pytest`, `ruff`, `mypy`, `black`, `isort`, `uv run / sync / lock`
-- **Go ecosystem**: `go test / build / vet`, `gofmt`, `golangci-lint`
-- **Rust ecosystem**: `cargo build / test / check / clippy / fmt`
-- **BMAD scripts**: `python _bmad/scripts/*`, `npx bmad-method *`
-- **gh CLI read-only**: `gh repo view / pr view / pr list / run view / api repos/*`
-- **PowerShell read-only**: `Get-*`, `Test-Path`, `ConvertFrom-Json`, etc.
-
-Plus a **deny list** that overrides allow for the truly destructive: `git push --force`, `git reset --hard`, `git clean -fd`, `git branch -D`, `gh repo delete`, `npm publish`, …
+A **deny list** in the same file overrides allow for the truly destructive (`git push --force`, `git reset --hard`, `git clean -fd`, `git branch -D`, `gh repo delete`, `npm publish`, …).
 
 ### 4.3 — Safety floor never disappears
 

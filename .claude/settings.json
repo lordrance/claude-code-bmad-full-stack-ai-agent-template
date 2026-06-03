@@ -105,6 +105,7 @@
 
       "Bash(python _bmad/scripts/:*)",
       "Bash(npx --yes bmad-method:*)",
+      "Bash(python scripts/health-check.py)",
 
       "Bash(gh --version)",
       "Bash(gh auth status)",
@@ -126,7 +127,6 @@
       "Bash(echo:*)",
       "Bash(printf:*)",
       "Bash(sleep:*)",
-      "Bash(env)",
       "Bash(date:*)",
       "Bash(uname:*)",
       "Bash(diff:*)",

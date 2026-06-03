@@ -127,8 +127,102 @@ def check_mcp_server_entry(name: str) -> None:
         report(FAIL, f"MCP entry: {name}", "not declared in .mcp.json")
 
 
+def check_hook_wired() -> None:
+    """Verify the PreToolUse hook is actually registered in settings.json and
+    the deny list is non-empty. A hook file that exists but is not wired in
+    provides no protection, so file presence alone is not enough."""
+    settings = REPO_ROOT / ".claude" / "settings.json"
+    try:
+        data = json.loads(settings.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        report(FAIL, "PreToolUse hook wired in settings.json", "settings.json unreadable")
+        return
+
+    pre = data.get("hooks", {}).get("PreToolUse", [])
+    wired = any(
+        "block_dangerous_commands.py" in hook.get("command", "")
+        for entry in pre
+        for hook in entry.get("hooks", [])
+    )
+    if wired:
+        report(PASS, "PreToolUse hook wired in settings.json")
+    else:
+        report(
+            FAIL,
+            "PreToolUse hook wired in settings.json",
+            "no PreToolUse entry references block_dangerous_commands.py",
+        )
+
+    deny = data.get("permissions", {}).get("deny", [])
+    if deny:
+        report(PASS, "Deny list non-empty", f"{len(deny)} pattern(s)")
+    else:
+        report(WARN, "Deny list non-empty", "permissions.deny is empty")
+
+
+# Each case: (tool, command, should_block). Keep in sync with the hook's intent,
+# not its exact regex — these assert observable behavior, not implementation.
+HOOK_CASES: list[tuple[str, str, bool]] = [
+    ("Bash", "rm -rf /tmp/x", True),
+    ("Bash", "rm -r -f /tmp/x", True),
+    ("Bash", "cat .env", True),
+    ("Bash", "grep SECRET .env", True),
+    ("PowerShell", "Remove-Item -Recurse -Force C:\\tmp\\x", True),
+    ("PowerShell", "Clear-Content notes.txt", True),
+    ("Bash", "ls -la", False),
+    ("Bash", "git status", False),
+]
+
+
+def _hook_verdict(tool: str, command: str) -> int | None:
+    """Run the hook with a synthetic event; return its exit code (2 = block)."""
+    hook = REPO_ROOT / ".claude" / "hooks" / "block_dangerous_commands.py"
+    event = json.dumps({"tool_name": tool, "tool_input": {"command": command}})
+    try:
+        result = subprocess.run(
+            [sys.executable, str(hook)],
+            input=event,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    return result.returncode
+
+
+def check_hook_behavior() -> None:
+    """Feed known-dangerous and known-safe commands to the hook and assert it
+    blocks (exit 2) the former and allows (exit 0) the latter. Guards against a
+    regex edit silently punching a hole in the safety floor."""
+    for tool, command, should_block in HOOK_CASES:
+        code = _hook_verdict(tool, command)
+        verb = "blocks" if should_block else "allows"
+        label = f"hook {verb}: {tool} `{command}`"
+        if code is None:
+            report(FAIL, label, "hook did not run")
+            continue
+        if (code == 2) == should_block:
+            report(PASS, label)
+        else:
+            expected = "2" if should_block else "0"
+            report(FAIL, label, f"exit {code} (expected {expected})")
+
+
+def _project_name() -> str:
+    """Read the project name from package.json so the header tracks the derived
+    project's name instead of staying 'claude-code-bmad-foundation' forever."""
+    pkg = REPO_ROOT / "package.json"
+    try:
+        name = json.loads(pkg.read_text(encoding="utf-8")).get("name")
+    except (OSError, json.JSONDecodeError):
+        name = None
+    return name or "claude-code project"
+
+
 def main() -> int:
-    title = "claude-code-bmad-foundation health check"
+    title = f"{_project_name()} health check"
     print()
     print(_color(title, "1"))
     print(_color("=" * len(title), "1"))
@@ -199,6 +293,12 @@ def main() -> int:
                 report(PASS, "Safety hook compiles cleanly")
             else:
                 report(FAIL, "Safety hook compiles", result.stderr.strip()[:80])
+
+    print(_color("\n== Safety wiring ==", "1"))
+    check_hook_wired()
+
+    print(_color("\n== Safety hook behavior ==", "1"))
+    check_hook_behavior()
 
     print(_color("\n== Summary ==", "1"))
     if Counter.fails == 0 and Counter.warns == 0:
