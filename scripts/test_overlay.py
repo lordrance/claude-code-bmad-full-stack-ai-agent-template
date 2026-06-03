@@ -140,9 +140,51 @@ def test_dry_run_writes_nothing() -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def _git_t(target: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(target), *args], capture_output=True, text=True)
+
+
+def test_brownfield_protection() -> None:
+    """The point of --brownfield: after attaching the overlay to someone else's
+    repo, `git status` must show NOTHING from the overlay, so it can't be committed."""
+    tmp = Path(tempfile.mkdtemp(prefix="overlay-bf-"))
+    try:
+        target = tmp / "app"
+        target.mkdir()
+        make_target(target)
+        # make it a real repo with the shared files tracked + committed
+        _git_t(target, "init", "-q")
+        _git_t(target, "add", "CLAUDE.md", "AGENTS.md", ".claude/settings.json")
+        subprocess.run(
+            ["git", "-C", str(target), "-c", "user.email=t@t", "-c", "user.name=t",
+             "commit", "-q", "-m", "init"],
+            capture_output=True, text=True,
+        )
+
+        r = run_apply(target, "--brownfield")
+        check(r.returncode == 0, f"brownfield apply exits 0 (got {r.returncode}; {r.stderr[:200]})")
+
+        # overlay is physically present locally...
+        check((target / "_bmad").is_dir(), "brownfield: _bmad present locally")
+        check((target / ".claude/agents/code-reviewer.md").is_file(), "brownfield: subagent present locally")
+        c = (target / "CLAUDE.md").read_text(encoding="utf-8")
+        check("bmad-foundation-overlay:begin" in c, "brownfield: CLAUDE.md actually merged locally")
+
+        # ...yet git sees nothing (the whole point)
+        status = _git_t(target, "status", "--porcelain").stdout.strip()
+        check(status == "", f"brownfield: git status clean -- overlay invisible to git (saw {status[:120]!r})")
+
+        ex_path = _git_t(target, "rev-parse", "--git-path", "info/exclude").stdout.strip()
+        ex = (target / ex_path).read_text(encoding="utf-8")
+        check("_bmad/" in ex, "brownfield: _bmad/ written to .git/info/exclude")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main() -> int:
     test_apply_and_idempotency()
     test_dry_run_writes_nothing()
+    test_brownfield_protection()
 
     failed = [label for ok, label in _results if not ok]
     for ok, label in _results:

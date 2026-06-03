@@ -135,6 +135,41 @@ one summary at the end.
 | Autopilot dev + review | `/loop story-x.x` |
 | Actually run the app | follow the generated project's own README (usually `make dev`, needs Docker) |
 
+## 🛠️ Modify someone else's project (brownfield) — without polluting their repo
+
+The daily-work case: your boss hands you a half-built project and asks for a
+feature. You want this workflow's tooling **locally**, but your commits must **not**
+drag the framework into their repo. Use `--brownfield`:
+
+```bash
+python scripts/apply_overlay.py D:/work/boss-project --brownfield
+```
+
+This applies the overlay **and makes git ignore it**:
+- files it *adds* (`_bmad/`, `.claude/skills/`, the hook, `.mcp.json`, …) are written
+  to the repo-private `.git/info/exclude` (local-only, never committed, invisible to
+  teammates);
+- files it *merged into* an existing tracked file (their `CLAUDE.md`,
+  `.claude/settings.json`) are flagged `git update-index --skip-worktree`.
+
+Net result: `git status` stays clean of the overlay, so you can `git add .` and commit
+your feature freely and **never upload the framework**. (Verified by
+`scripts/test_overlay.py`.)
+
+Then work brownfield-style — understand first, change surgically:
+
+```text
+@analyst   investigate how <area> works in this codebase    # build a mental model first
+@dev       implement <the feature>, following the existing patterns and file layout
+```
+
+Use `bmad-quick-dev` for changes that must match the project's existing conventions,
+`/docs <lib>` for the libraries they use, and the `code-reviewer` subagent before you
+hand it back. Commit **only your feature code**.
+
+**To detach later:** delete the added files and run
+`git update-index --no-skip-worktree CLAUDE.md AGENTS.md .claude/settings.json`.
+
 ## 1. What this is
 
 - A Karpathy-style [`CLAUDE.md`](./CLAUDE.md) — the upstream behavioral baseline plus a short section telling Claude to use the template's installed tools (Context7, /loop, different-model code review) before training memory.

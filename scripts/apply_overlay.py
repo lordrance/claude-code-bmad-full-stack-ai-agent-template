@@ -183,12 +183,64 @@ def write_version_stamp(target: Path, dry_run: bool) -> str:
     return f"{sha} @ {when}"
 
 
+# Every path the overlay creates or touches in the target.
+OVERLAY_PATHS = COPY_PATHS + ["CLAUDE.md", "AGENTS.md", ".claude/settings.json", ".claude/.overlay-version"]
+
+
+def _git(target: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(target), *args], capture_output=True, text=True, check=False)
+
+
+def protect_from_commit(target: Path, dry_run: bool) -> str:
+    """Brownfield safety: make git ignore everything the overlay touched, so when
+    you commit your feature work in someone else's repo the workflow layer does
+    NOT get committed.
+
+    - Files the overlay *added* (new, untracked): appended to .git/info/exclude
+      (a local, repo-private ignore file -- never committed, never seen by others).
+    - Files the overlay *merged into* an existing tracked file (CLAUDE.md, etc.):
+      flagged with `git update-index --skip-worktree`, so the local edit is hidden
+      from `git status` and can't be staged by accident.
+    """
+    if not (target / ".git").exists():
+        return "skipped (target is not a git repo)"
+
+    exclude_lines: list[str] = []
+    skipped: list[str] = []
+    for rel in OVERLAY_PATHS:
+        if not (target / rel).exists():
+            continue
+        tracked = [f for f in _git(target, "ls-files", "-z", "--", rel).stdout.split("\0") if f]
+        if tracked:
+            if not dry_run:
+                _git(target, "update-index", "--skip-worktree", "--", *tracked)
+            skipped.extend(tracked)
+        else:
+            exclude_lines.append(rel + ("/" if (target / rel).is_dir() else ""))
+
+    if exclude_lines and not dry_run:
+        rel_path = _git(target, "rev-parse", "--git-path", "info/exclude").stdout.strip()
+        ex = target / rel_path if not Path(rel_path).is_absolute() else Path(rel_path)
+        ex.parent.mkdir(parents=True, exist_ok=True)
+        existing = ex.read_text(encoding="utf-8") if ex.exists() else ""
+        new = [l for l in exclude_lines if l not in existing]
+        if new:
+            block = "\n# --- bmad-foundation workflow overlay (local only; do not commit) ---\n"
+            ex.write_text(existing.rstrip() + "\n" + block + "\n".join(new) + "\n", encoding="utf-8")
+
+    verb = "would protect" if dry_run else "protected"
+    return f"{verb}: {len(exclude_lines)} added-file path(s) local-ignored, {len(skipped)} tracked file(s) skip-worktree'd"
+
+
 def main() -> int:
     args = sys.argv[1:]
     dry_run = "--dry-run" in args
+    brownfield = "--brownfield" in args
     positional = [a for a in args if not a.startswith("-")]
     if len(positional) != 1:
-        print("usage: python scripts/apply_overlay.py <target-project-dir> [--dry-run]")
+        print("usage: python scripts/apply_overlay.py <target-project-dir> [--dry-run] [--brownfield]")
+        print("  --brownfield: also make git ignore the overlay, so it never gets committed")
+        print("                into someone else's repo (use when modifying a project you don't own).")
         return 2
 
     target = Path(positional[0]).resolve()
@@ -213,8 +265,17 @@ def main() -> int:
     print(f"  AGENTS.md              -> {note_agents_md(target, dry_run)}")
     print(f"  .claude/.overlay-version -> {write_version_stamp(target, dry_run)}")
 
+    if brownfield:
+        print(f"\nBrownfield protection:\n  {protect_from_commit(target, dry_run)}")
+
     if dry_run:
         print("\nDry run complete. Re-run without --dry-run to apply.")
+    elif brownfield:
+        print(
+            "\nDone (brownfield). The workflow layer is active locally but git ignores it, "
+            "so your commits in this repo won't include it.\nOpen it in Claude Code; "
+            "start with `@analyst investigate ...` to learn the codebase before changing it."
+        )
     else:
         print(
             "\nDone. The target now has the BMAD workflow + safety hook + MCP + "
