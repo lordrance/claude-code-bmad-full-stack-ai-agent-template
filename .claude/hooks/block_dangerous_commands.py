@@ -30,6 +30,41 @@ DANGEROUS_PATTERNS: list[tuple[re.Pattern[str], str]] = [
         "or ask the human to do it.",
     ),
     (
+        # Separate flags / long options: `rm -r -f`, `rm --recursive --force`
+        # (the combined `-rf` form is caught by the pattern above).
+        re.compile(
+            r"\brm\b(?=[^|;&\n]*\s-(?:[rR]|-recursive)\b)"
+            r"(?=[^|;&\n]*\s-(?:f|-force)\b)"
+        ),
+        "`rm` with recursive + force flags is blocked, however they are spelled. "
+        "Delete more narrowly or ask the human.",
+    ),
+    (
+        re.compile(r"\bfind\b[^|;&\n]*\s-delete\b"),
+        "`find ... -delete` is blocked. It bulk-deletes matched files with no undo. "
+        "Narrow the deletion or ask the human.",
+    ),
+    # PowerShell / cmd destructive deletes. The Unix `rm -rf` patterns above do
+    # not cover these, and on Windows this is the real hazard.
+    (
+        re.compile(
+            r"(?i)\b(?:Remove-Item|rm|ri|rd|rmdir|del|erase)\b"
+            r"(?=[^|;&\n]*\s-(?:Recurse|rec|r)\b)"
+            r"(?=[^|;&\n]*\s-(?:Force|fo|f)\b)"
+        ),
+        "PowerShell recursive+force delete (e.g. `Remove-Item -Recurse -Force`) is "
+        "blocked. Delete more narrowly or ask the human.",
+    ),
+    (
+        re.compile(r"(?i)\b(?:rd|rmdir|del|erase)\b[^|;&\n]*\s/[sq]\b"),
+        "cmd-style recursive/quiet delete (`/s` `/q`) is blocked.",
+    ),
+    (
+        re.compile(r"(?i)\bClear-Content\b"),
+        "`Clear-Content` is blocked. It empties a file's contents in place with no "
+        "undo. Edit the file narrowly or ask the human.",
+    ),
+    (
         re.compile(r"\bgit\s+reset\s+--hard\b"),
         "`git reset --hard` is blocked. It silently destroys uncommitted work. "
         "Use `git stash` or a narrower revert instead, or ask the human.",
@@ -53,14 +88,19 @@ DANGEROUS_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     # rather than the existence check (`ls`, `Test-Path`, `stat`).
     (
         re.compile(
-            r"\b(cat|type|bat|less|more|head|tail|nl|xxd|od|strings|"
-            r"Get-Content|gc)\b[^|;&\n]*\.env(\.[A-Za-z0-9_.-]+)?\b"
+            r"(?i)\b(cat|type|bat|less|more|head|tail|nl|xxd|od|strings|"
+            r"grep|egrep|fgrep|rg|sort|awk|sed|"
+            r"Get-Content|gc|Select-String|sls)\b[^|;&\n]*\.env(\.[A-Za-z0-9_.-]+)?\b"
         ),
         "Reading `.env` (or `.env.*`) is blocked. These files hold secrets. "
         "If you need to know which variables exist, look at `.env.example` instead.",
     ),
     (
-        re.compile(r"\b(cat|type|Get-Content|gc)\b[^|;&\n]*\.(pem|key|p12|pfx)\b"),
+        re.compile(
+            r"(?i)\b(cat|type|bat|less|more|head|tail|strings|"
+            r"grep|egrep|fgrep|rg|sort|awk|sed|"
+            r"Get-Content|gc|Select-String|sls)\b[^|;&\n]*\.(pem|key|p12|pfx)\b"
+        ),
         "Reading private-key files (.pem / .key / .p12 / .pfx) is blocked. "
         "These are credentials.",
     ),
